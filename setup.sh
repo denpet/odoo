@@ -55,8 +55,6 @@ DOMAIN=intranet.eden.ph
 POSTGRES_PASSWORD=$pw
 # must equal POSTGRES_PASSWORD (Odoo container reads this name)
 PASSWORD=$pw
-# Let's Encrypt DNS-01 via GoDaddy: "<API key>:<API secret>" (Production key, developer.godaddy.com/keys)
-GODADDY_API_TOKEN=CHANGE_ME
 EOF
 fi
 
@@ -74,9 +72,11 @@ chmod 644 config/odoo.prod.conf
 
 DB_PASSWORD=$(grep '^POSTGRES_PASSWORD=' .env.prod | cut -d= -f2-)
 [[ -n "$DB_PASSWORD" && "$DB_PASSWORD" != CHANGE_ME ]] || die "Set POSTGRES_PASSWORD in .env.prod"
-GODADDY_TOKEN=$(grep '^GODADDY_API_TOKEN=' .env.prod | cut -d= -f2- || true)
-[[ "$GODADDY_TOKEN" == *:* ]] \
-  || die "Set GODADDY_API_TOKEN=<key>:<secret> in .env.prod (needed for the Let's Encrypt certificate)"
+
+# TLS certificates (edenCA + server cert) are kept outside the container; Caddy creates/renews them.
+# Created here so the directory is owned by this user, not by root (docker would create it as root).
+mkdir -p "$HOME/certs"
+chmod 700 "$HOME/certs"
 
 # --- 3. Database --------------------------------------------------------------------------------
 log "Pulling images, building Caddy and starting PostgreSQL"
@@ -136,6 +136,7 @@ First-time steps:
   - Give users Hotel Management + Sales rights (Settings -> Users).
   - Set the Sirvoy secret in System Parameter hotel_sirvoy_webhook.token.
   - Create the POS setups (Point of Sale app); each gets the "Charge to Room" method.
-  - Check the certificate was issued: $C logs caddy | grep -i certificate
+  - Install the root CA $HOME/certs/edenCA.crt as a trusted root on every client PC/tablet.
 EOF
 fi
+$C logs caddy | grep '\[certs\]' | tail -n 3

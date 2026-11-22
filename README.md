@@ -9,7 +9,7 @@ compose.prod.yml          prod stack  (Odoo + Postgres + Caddy HTTPS on intranet
 config/odoo.dev.conf      dev Odoo config
 config/odoo.prod.conf     prod Odoo config (secret, git-ignored; template: *.example)
 .env.prod                 prod secrets (git-ignored; template: .env.prod.example)
-caddy/                    Caddyfile + Dockerfile (Caddy with GoDaddy DNS plugin, Let's Encrypt TLS)
+caddy/                    Caddyfile, Dockerfile, certs.sh (self-signed edenCA TLS certs in ~/certs)
 addons/vertical-hotel/    git clone of OCA/vertical-hotel, branch 19.0
 addons/custom/            our own modules (tracked in this repo)
 ```
@@ -78,6 +78,8 @@ to pass the query string, send SNI, and keep the intranet host name:
 location = /api/sirvoy {
     proxy_pass https://intranet.eden.ph:8069;   # no URI part: path and ?token= are passed unchanged
     proxy_ssl_server_name on;                  # Caddy requires SNI
+    proxy_ssl_verify on;                       # check Caddy's certificate against edenCA
+    proxy_ssl_trusted_certificate /etc/nginx/edenCA.crt;   # copy of ~/certs/edenCA.crt
     proxy_set_header Host intranet.eden.ph;    # Caddy routes by host name
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
 }
@@ -127,16 +129,28 @@ Reset everything: `docker compose -f compose.dev.yml down -v`.
 
 ## Production (intranet.eden.ph, internal network)
 
-TLS: the host is not reachable from the internet, so Caddy gets a **Let's Encrypt** certificate with
-the **DNS-01** challenge: it creates the `_acme-challenge.intranet.eden.ph` TXT record through the
-GoDaddy API (eden.ph DNS is at GoDaddy) and renews automatically. Caddy is built with the
-[caddy-dns/godaddy](https://github.com/caddy-dns/godaddy) plugin (`caddy/Dockerfile`), so start the
-stack with `--build` after changing it. Client PCs need no extra root CA.
-Set `GODADDY_API_TOKEN=<API key>:<API secret>` in `.env.prod`: a **Production** key from
-https://developer.godaddy.com/keys on the account that owns eden.ph.
+TLS: Caddy uses certificates from our own self-signed root CA **edenCA**. They are kept on the host
+in `~/certs` (bind-mounted to `/certs`), so they survive container rebuilds:
 
-Check issuing with `docker compose -f compose.prod.yml logs caddy | grep -i certificate`. Certificates
-and the ACME account live in the `caddy-data` volume; keep it to avoid Let's Encrypt rate limits.
+| File | Validity | Replaced |
+|---|---|---|
+| `edenCA.crt` / `edenCA.key` | 10 years | when < 90 days remain |
+| `intranet.eden.ph.crt` / `.key` | 90 days | when < 30 days remain (every 2 months) |
+
+`caddy/certs.sh` runs when the Caddy container starts and then once a day. It reuses the files
+in `~/certs` while they are valid (key matches, signed by edenCA, right host name, not expiring) and
+only creates what is missing or expiring. After a new server certificate Caddy reloads itself; no
+restart needed. To reuse existing certificates, put them in `~/certs` under the names above.
+Check: `docker compose -f compose.prod.yml logs caddy | grep certs`.
+
+**Client devices must trust edenCA**: install `~/certs/edenCA.crt` as a trusted root certificate
+on every PC, tablet and phone that opens Odoo (Windows: *Trusted Root Certification Authorities*;
+macOS: Keychain → *Always Trust*; Android/iOS: install CA certificate). Only `edenCA.crt` is
+distributed; keep `edenCA.key` secret and backed up. A new CA (only after ~10 years, or if the key
+is lost) must be distributed again.
+
+`~/certs` is the home of the user running `docker compose` (`setup.sh` creates it). Don't run compose
+with `sudo` — then `$HOME` is `/root` and a separate CA would be created in `/root/certs`.
 
 Prerequisites
 1. Internal clients must resolve `intranet.eden.ph` to the server's internal IP
