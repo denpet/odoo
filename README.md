@@ -4,8 +4,8 @@ Odoo 19.0 Community with the OCA [vertical-hotel](https://github.com/OCA/vertica
 (`hotel`, `hotel_reservation`, `hotel_housekeeping`, `hotel_restaurant`, `report_hotel_reservation`, `report_hotel_restaurant`).
 
 ```
-compose.yaml              dev stack   (Odoo + Postgres, http://localhost:8069)
-compose.prod.yaml         prod stack  (Odoo + Postgres + Caddy HTTPS on intranet.eden.ph)
+compose.dev.yml           dev stack   (Odoo + Postgres, http://localhost:8069)
+compose.prod.yml          prod stack  (Odoo + Postgres + Caddy HTTPS on intranet.eden.ph)
 config/odoo.dev.conf      dev Odoo config
 config/odoo.prod.conf     prod Odoo config (secret, git-ignored; template: *.example)
 .env.prod                 prod secrets (git-ignored; template: .env.prod.example)
@@ -24,7 +24,7 @@ Accounting: Community has no full Accounting app, so we use Odoo Mates' `om_acco
 (LGPL-3), which turns the Invoicing app into a full **Accounting** app:
 ```bash
 git clone -b 19.0 https://github.com/odoomates/odooapps.git addons/odoomates   # first time
-docker compose run --rm odoo -d odoo -i om_account_accountant --stop-after-init
+docker compose -f compose.dev.yml run --rm odoo -d odoo -i om_account_accountant --stop-after-init
 ```
 It adds financial reports (P&L, balance sheet, general ledger, trial balance, aged partner, tax
 reports), assets, budgets, fiscal years/closing, follow-ups, reconciliation, recurring payments, cash
@@ -62,7 +62,7 @@ the *Charge to Room* payment method, and adds the method to every POS **without 
 For a POS that had a session open: close the session, then add *Charge to Room* under
 Point of Sale → Configuration → Settings → Payment Methods.
 
-Tests: `docker compose run --rm odoo -d odoo -u pos_hotel_room_charge --test-tags /pos_hotel_room_charge --stop-after-init`
+Tests: `docker compose -f compose.dev.yml run --rm odoo -d odoo -u pos_hotel_room_charge --test-tags /pos_hotel_room_charge --stop-after-init`
 
 ## Custom module: `hotel_sirvoy_webhook` (Sirvoy check-in → folio)
 
@@ -103,22 +103,22 @@ The eden.ph server must resolve `intranet.eden.ph` to the Odoo server and reach 
 - Changes in Sirvoy after the folio exists (room moves, new dates, cancellation) are not synced. Adjust the
   folio by hand.
 
-Install: `docker compose run --rm odoo -d odoo -i hotel_sirvoy_webhook --stop-after-init`
-Tests: `docker compose run --rm odoo -d odoo -u hotel_sirvoy_webhook --test-tags /hotel_sirvoy_webhook --stop-after-init`
+Install: `docker compose -f compose.dev.yml run --rm odoo -d odoo -i hotel_sirvoy_webhook --stop-after-init`
+Tests: `docker compose -f compose.dev.yml run --rm odoo -d odoo -u hotel_sirvoy_webhook --test-tags /hotel_sirvoy_webhook --stop-after-init`
 
 ## Development
 
 ```bash
-docker compose up -d
+docker compose -f compose.dev.yml up -d
 ```
 Open http://localhost:8069 (database `odoo`, login `admin` / `admin`; DB manager master password `admin`).
 Dev company: *Eden Resort* (placeholder details), Philippine chart of accounts (`l10n_ph`), PHP, 12% VAT;
 POS setups *Restaurant* and *Bar*.
 Python changes auto-reload; XML/QWeb are read from disk. After changing models/views run an upgrade:
 ```bash
-docker compose run --rm odoo -d odoo -u hotel --stop-after-init
+docker compose -f compose.dev.yml run --rm odoo -d odoo -u hotel --stop-after-init
 ```
-Reset everything: `docker compose down -v`.
+Reset everything: `docker compose -f compose.dev.yml down -v`.
 
 ## Production (intranet.eden.ph, internal network)
 
@@ -130,7 +130,7 @@ stack with `--build` after changing it. Client PCs need no extra root CA.
 Set `GODADDY_API_TOKEN=<API key>:<API secret>` in `.env.prod`: a **Production** key from
 https://developer.godaddy.com/keys on the account that owns eden.ph.
 
-Check issuing with `docker compose -f compose.prod.yaml logs caddy | grep -i certificate`. Certificates
+Check issuing with `docker compose -f compose.prod.yml logs caddy | grep -i certificate`. Certificates
 and the ACME account live in the `caddy-data` volume; keep it to avoid Let's Encrypt rate limits.
 
 Prerequisites
@@ -155,7 +155,7 @@ Setup
 2. Initialise the database (Philippine accounting, PHP). Edit `scripts/setup_company_ph.py` first
    (legal name, TIN, address). Demo data is off by default.
    ```bash
-   C="docker compose -f compose.prod.yaml"
+   C="docker compose -f compose.prod.yml"
    $C up -d db
    $C run --rm odoo -d odoo -i base --stop-after-init
    $C run --rm --entrypoint odoo odoo shell -d odoo --no-http --db_host=db --db_user=odoo \
@@ -166,7 +166,7 @@ Setup
    ```
    Then create the POS setups from the Point of Sale app (Restaurant / Bar cards); each new POS
    automatically gets the *Charge to Room* payment method.
-3. Start: `docker compose -f compose.prod.yaml up -d`
+3. Start: `docker compose -f compose.prod.yml up -d`
 4. Open https://intranet.eden.ph:8069, log in as `admin` / `admin` and **change the admin password immediately**.
 5. Give users hotel access: **Settings → Users → (user) → Hotel Management: Manager or User**, plus
    **Sales** rights (folios are sales orders, so hotel staff also need a Sales group).
@@ -179,13 +179,13 @@ The database manager is disabled in production (`list_db = False`).
 
 Upgrade modules after `git pull`:
 ```bash
-docker compose -f compose.prod.yaml run --rm odoo -d odoo -u all --stop-after-init
-docker compose -f compose.prod.yaml restart odoo
+docker compose -f compose.prod.yml run --rm odoo -d odoo -u all --stop-after-init
+docker compose -f compose.prod.yml restart odoo
 ```
 
 Backups (database + filestore):
 ```bash
-docker compose -f compose.prod.yaml exec -T db pg_dump -U odoo -Fc odoo > odoo-$(date +%F).dump
-docker compose -f compose.prod.yaml run --rm --no-deps -v "$PWD":/backup --entrypoint tar odoo \
+docker compose -f compose.prod.yml exec -T db pg_dump -U odoo -Fc odoo > odoo-$(date +%F).dump
+docker compose -f compose.prod.yml run --rm --no-deps -v "$PWD":/backup --entrypoint tar odoo \
   czf /backup/filestore-$(date +%F).tgz -C /var/lib/odoo filestore
 ```

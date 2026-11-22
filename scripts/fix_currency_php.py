@@ -1,7 +1,7 @@
 # Switch an existing database's company currency to PHP (e.g. production that ended up in USD).
 # Odoo only allows this while the company has no journal items; the script checks and aborts otherwise.
 #
-#   C="docker compose -f compose.prod.yaml"
+#   C="docker compose -f compose.prod.yml"
 #   $C run --rm -T --entrypoint odoo odoo shell -d odoo --no-http --db_host=db --db_user=odoo \
 #     --db_password="$(grep ^POSTGRES_PASSWORD .env.prod | cut -d= -f2)" < scripts/fix_currency_php.py
 #   $C restart odoo

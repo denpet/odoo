@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Production setup / update for Odoo 19 + hotel modules (compose.prod.yaml).
+# Production setup / update for Odoo 19 + hotel modules (compose.prod.yml).
 # Safe to run again: first run initialises the database, later runs update addons and modules.
 #
 #   ./setup.sh            install / update everything and start the stack
@@ -9,7 +9,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 DB=odoo
-C="docker compose -f compose.prod.yaml"
+C="docker compose -f compose.prod.yml"
 UPGRADE=1
 [[ "${1:-}" == "--no-upgrade" ]] && UPGRADE=0
 

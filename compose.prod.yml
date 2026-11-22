@@ -1,5 +1,5 @@
 # Production stack: Odoo 19 + PostgreSQL 17 behind Caddy (HTTPS, Let's Encrypt via GoDaddy DNS-01)
-# Usage: docker compose -f compose.prod.yaml up -d --build
+# Usage: docker compose -f compose.prod.yml up -d --build
 services:
   db:
     image: postgres:17

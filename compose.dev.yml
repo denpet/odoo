@@ -1,5 +1,5 @@
 # Development stack: Odoo 19 + PostgreSQL 17, reachable at http://localhost:8069
-# Usage: docker compose up -d
+# Usage: docker compose -f compose.dev.yml up -d
 services:
   db:
     image: postgres:17

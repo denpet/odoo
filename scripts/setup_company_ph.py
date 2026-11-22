@@ -1,5 +1,5 @@
 # Run BEFORE installing accounting, on a database created with `-i base`:
-#   docker compose run --rm --entrypoint odoo odoo shell -d odoo --no-http \
+#   docker compose -f compose.dev.yml run --rm --entrypoint odoo odoo shell -d odoo --no-http \
 #     --db_host=db --db_user=odoo --db_password=<db password> < scripts/setup_company_ph.py
 # Edit the values below (legal name, TIN, address) before running in production.
 c = env.company
