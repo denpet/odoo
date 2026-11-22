@@ -13,7 +13,8 @@ C="docker compose -f compose.prod.yml"
 UPGRADE=1
 [[ "${1:-}" == "--no-upgrade" ]] && UPGRADE=0
 
-# Modules to install (dependencies such as account, sale, point_of_sale come automatically)
+# Modules to install (dependencies such as account, sale, point_of_sale come automatically).
+# Keep in sync with MODULES in setup.dev.sh
 MODULES=(
   account l10n_ph om_account_accountant
   hotel hotel_reservation hotel_housekeeping hotel_restaurant

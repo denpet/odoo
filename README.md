@@ -108,6 +108,11 @@ Tests: `docker compose -f compose.dev.yml run --rm odoo -d odoo -u hotel_sirvoy_
 
 ## Development
 
+First run / update: `./setup.dev.sh`. It clones or updates the addon repos, creates and initialises
+the dev database if needed, installs all modules (and runs `-u all` on later runs; skip that with
+`--no-upgrade`), checks they are installed, and starts the stack. `--reset` wipes the dev database first.
+
+Day to day:
 ```bash
 docker compose -f compose.dev.yml up -d
 ```
