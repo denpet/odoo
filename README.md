@@ -83,6 +83,14 @@ run the setup again.
 
 Tests: `docker compose -f compose.dev.yml run --rm odoo -d odoo -u pos_eden_payment_methods --test-tags /pos_eden_payment_methods --stop-after-init`
 
+## Custom module: `hotel_eden_rooms` (default rooms)
+
+On install it creates the room types *Double*, *Twin*, *Suite* and *Bed* and Eden's 35 rooms, each with
+its **Sirvoy Room Name** so Sirvoy check-ins find the room: Room 01–10 (Double 01, Twin 02, ...), Suite,
+and Bed 01–24. The list is in `addons/custom/hotel_eden_rooms/hooks.py`. Default capacity: Double 2,
+Twin 2, Suite 4, Bed 1. It runs on install only and skips any room whose Sirvoy Room Name already
+exists, so rooms edited or deleted later are left alone.
+
 ## Custom module: `hotel_sirvoy_webhook` (Sirvoy check-in → folio)
 
 Callback URL in Sirvoy (Settings → Sirvoy account → Booking event webhook, Sirvoy Pro):
@@ -202,7 +210,7 @@ Setup
      --db_password="$(grep ^POSTGRES_PASSWORD .env.prod | cut -d= -f2)" < scripts/setup_company_ph.py
    $C run --rm odoo -d odoo -i account,l10n_ph --stop-after-init
    $C run --rm odoo -d odoo --stop-after-init -i \
-     hotel,hotel_reservation,hotel_housekeeping,hotel_restaurant,report_hotel_reservation,report_hotel_restaurant,pos_restaurant,pos_hotel_room_charge,pos_eden_payment_methods
+     hotel,hotel_reservation,hotel_housekeeping,hotel_restaurant,report_hotel_reservation,report_hotel_restaurant,pos_restaurant,pos_hotel_room_charge,pos_eden_payment_methods,hotel_sirvoy_webhook,hotel_eden_rooms
    ```
    Then create the POS setups from the Point of Sale app (Restaurant / Bar cards); each new POS
    automatically gets Cash, Emergency, Card and Charge to Room (and nothing else).
