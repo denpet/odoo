@@ -4,7 +4,7 @@ Odoo 19.0 Community with the OCA [vertical-hotel](https://github.com/OCA/vertica
 (`hotel`, `hotel_reservation`, `hotel_housekeeping`, `hotel_restaurant`, `report_hotel_reservation`, `report_hotel_restaurant`).
 
 ```
-compose.dev.yml           dev stack   (Odoo + Postgres, http://localhost:8069)
+compose.dev.yml           dev stack   (Odoo + Postgres + Mailpit, http://localhost:8069)
 compose.prod.yml          prod stack  (Odoo + Postgres + Caddy HTTPS on intranet.eden.ph)
 config/odoo.dev.conf      dev Odoo config
 config/odoo.prod.conf     prod Odoo config (secret, git-ignored; template: *.example)
@@ -119,6 +119,8 @@ Day to day:
 docker compose -f compose.dev.yml up -d
 ```
 Open http://localhost:8069 (database `odoo`, login `admin` / `admin`; DB manager master password `admin`).
+Outgoing mail is caught by Mailpit: http://localhost:8025 (Odoo sends to `mailpit:1025`, set in
+`config/odoo.dev.conf`; this only applies while no Outgoing Mail Server record exists in Settings).
 Dev company: *Eden Resort* (placeholder details), Philippine chart of accounts (`l10n_ph`), PHP, 12% VAT;
 POS setups *Restaurant* and *Bar*.
 Python changes auto-reload; XML/QWeb are read from disk. After changing models/views run an upgrade:

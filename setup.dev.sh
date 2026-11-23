@@ -107,7 +107,7 @@ currencies=$(psql "$DB" "select string_agg(distinct cur.name, ',') from res_comp
 log "Starting the dev stack"
 $C up -d
 
-log "Done. Open http://localhost:8069 (database $DB, login admin / admin)"
+log "Done. Open http://localhost:8069 (database $DB, login admin / admin); mail: http://localhost:8025"
 if (( ! initialised )); then
   cat <<EOF
 First-time steps:

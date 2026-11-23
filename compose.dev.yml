@@ -1,4 +1,5 @@
 # Development stack: Odoo 19 + PostgreSQL 17, reachable at http://localhost:8069
+# Mailpit catches all outgoing mail: web UI at http://localhost:8025
 # Usage: docker compose -f compose.dev.yml up -d
 services:
   db:
@@ -23,6 +24,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      mailpit:
+        condition: service_started
     ports:
       - "127.0.0.1:8069:8069"
     environment:
@@ -35,6 +38,13 @@ services:
       - ./addons:/mnt/extra-addons:ro
     # auto-reload Python on change, re-read XML/QWeb from disk
     command: ["--dev=reload,xml,qweb"]
+    restart: unless-stopped
+
+  # SMTP sink for outgoing mail (Odoo -> mailpit:1025), nothing leaves the machine
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "127.0.0.1:8025:8025"
     restart: unless-stopped
 
 volumes:
