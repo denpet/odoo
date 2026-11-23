@@ -28,7 +28,7 @@ MODULES=(
   hotel hotel_reservation hotel_housekeeping hotel_restaurant
   report_hotel_reservation report_hotel_restaurant
   hotel_reservation_eden
-  pos_restaurant pos_hotel_room_charge
+  pos_restaurant pos_hotel_room_charge pos_eden_payment_methods
   hotel_sirvoy_webhook
 )
 
@@ -111,7 +111,7 @@ log "Done. Open http://localhost:8069 (database $DB, login admin / admin); mail:
 if (( ! initialised )); then
   cat <<EOF
 First-time steps:
-  - Create the POS setups (Point of Sale app: Restaurant, Bar); each gets the "Charge to Room" method.
+  - Create the POS setups (Point of Sale app: Restaurant, Bar); each gets Cash, Emergency, Card and Charge to Room.
 Logs: $C logs -f odoo
 EOF
 fi

@@ -64,6 +64,25 @@ Point of Sale → Configuration → Settings → Payment Methods.
 
 Tests: `docker compose -f compose.dev.yml run --rm odoo -d odoo -u pos_hotel_room_charge --test-tags /pos_hotel_room_charge --stop-after-init`
 
+## Custom module: `pos_eden_payment_methods` (fixed POS payment methods)
+
+Every POS gets exactly these payment methods, no more:
+
+| Method | Scope |
+|---|---|
+| Cash | own cash journal per POS (*Cash <POS name>*); Odoo allows a cash method in one POS only |
+| Emergency | own cash journal per POS (*Emergency <POS name>*) |
+| Card | shared, Odoo's default card method on the company *Bank* journal |
+| Charge to Room | shared, from `pos_hotel_room_charge` |
+
+It applies when a POS is created (onboarding cards or manually) and on every install/upgrade of the
+module (so on every `./setup.sh` / `./setup.dev.sh` run) to each POS **without an open session**.
+Methods no POS uses any more (Customer Account, ...) are archived; their past
+payments stay. A POS with an open session is skipped with a warning in the log: close the session and
+run the setup again.
+
+Tests: `docker compose -f compose.dev.yml run --rm odoo -d odoo -u pos_eden_payment_methods --test-tags /pos_eden_payment_methods --stop-after-init`
+
 ## Custom module: `hotel_sirvoy_webhook` (Sirvoy check-in → folio)
 
 Callback URL in Sirvoy (Settings → Sirvoy account → Booking event webhook, Sirvoy Pro):
@@ -183,10 +202,10 @@ Setup
      --db_password="$(grep ^POSTGRES_PASSWORD .env.prod | cut -d= -f2)" < scripts/setup_company_ph.py
    $C run --rm odoo -d odoo -i account,l10n_ph --stop-after-init
    $C run --rm odoo -d odoo --stop-after-init -i \
-     hotel,hotel_reservation,hotel_housekeeping,hotel_restaurant,report_hotel_reservation,report_hotel_restaurant,pos_restaurant,pos_hotel_room_charge
+     hotel,hotel_reservation,hotel_housekeeping,hotel_restaurant,report_hotel_reservation,report_hotel_restaurant,pos_restaurant,pos_hotel_room_charge,pos_eden_payment_methods
    ```
    Then create the POS setups from the Point of Sale app (Restaurant / Bar cards); each new POS
-   automatically gets the *Charge to Room* payment method.
+   automatically gets Cash, Emergency, Card and Charge to Room (and nothing else).
 3. Start: `docker compose -f compose.prod.yml up -d`
 4. Open https://intranet.eden.ph:8069, log in as `admin` / `admin` and **change the admin password immediately**.
 5. Give users hotel access: **Settings → Users → (user) → Hotel Management: Manager or User**, plus

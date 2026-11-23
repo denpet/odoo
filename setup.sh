@@ -20,7 +20,7 @@ MODULES=(
   hotel hotel_reservation hotel_housekeeping hotel_restaurant
   report_hotel_reservation report_hotel_restaurant
   hotel_reservation_eden
-  pos_restaurant pos_hotel_room_charge
+  pos_restaurant pos_hotel_room_charge pos_eden_payment_methods
   hotel_sirvoy_webhook
 )
 
@@ -135,7 +135,7 @@ First-time steps:
   - Log in as admin / admin and change the admin password immediately.
   - Give users Hotel Management + Sales rights (Settings -> Users).
   - Set the Sirvoy secret in System Parameter hotel_sirvoy_webhook.token.
-  - Create the POS setups (Point of Sale app); each gets the "Charge to Room" method.
+  - Create the POS setups (Point of Sale app); each gets Cash, Emergency, Card and Charge to Room.
   - Install the root CA $HOME/certs/edenCA.crt as a trusted root on every client PC/tablet.
 EOF
 fi

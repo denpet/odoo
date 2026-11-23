@@ -2,3 +2,5 @@
 config/odoo.prod.conf
 addons/vertical-hotel/
 addons/odoomates/
+__pycache__/
+*.pyc
