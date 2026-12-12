@@ -13,6 +13,9 @@ _logger = logging.getLogger(__name__)
 DEFAULT_TZ = "Asia/Manila"
 CHECKOUT_TIME = time(12, 0)  # folio check-out on the departure date
 CHECKIN_TIME = time(14, 0)  # used only when the check-in arrives outside the stay dates
+# Bookings from these channels are paid to the OTA: their folio lines are priced 0.
+# Matched against Sirvoy's bookingSource, lowercased with everything but letters and digits removed.
+PREPAID_SOURCES = ("expedia", "agoda", "bookingcom")
 
 
 class SirvoyWebhookEvent(models.Model):
@@ -170,6 +173,12 @@ class SirvoyWebhookEvent(models.Model):
         return checkin, checkout
 
     @api.model
+    def _is_prepaid_source(self, data):
+        """True if Sirvoy's bookingSource is Expedia, Agoda or Booking.com."""
+        source = "".join(ch for ch in str(data.get("bookingSource") or "").lower() if ch.isalnum())
+        return any(name in source for name in PREPAID_SOURCES)
+
+    @api.model
     def _split_amount(self, qty, total, currency):
         """(qty, unit price) whose product is exactly ``total``; else (1, total)."""
         if qty and qty > 0:
@@ -241,7 +250,11 @@ class SirvoyWebhookEvent(models.Model):
         room_total = room.get("roomTotal")
         if room_total is None:
             room_total = self._float(room.get("price")) * self._float(room.get("quantity"), 1.0)
-        qty, unit = self._split_amount(nights, self._float(room_total), currency)
+        prepaid = self._is_prepaid_source(data)
+        if prepaid:
+            qty, unit = nights, 0.0
+        else:
+            qty, unit = self._split_amount(nights, self._float(room_total), currency)
         room_product = hotel_room.product_id
         room_lines = [
             Command.create(
@@ -267,7 +280,7 @@ class SirvoyWebhookEvent(models.Model):
                 total = self._float(total) if total is not None else self._float(item.get("price")) * item_qty
                 if currency.is_zero(total):
                     continue
-                qty_i, unit_i = self._split_amount(item_qty, total, currency)
+                qty_i, unit_i = (item_qty, 0.0) if prepaid else self._split_amount(item_qty, total, currency)
                 label = item.get("description") or extra.name
                 if item.get("specificDate"):
                     label = f"{label} ({item['specificDate']})"
@@ -276,7 +289,8 @@ class SirvoyWebhookEvent(models.Model):
             if not currency.is_zero(surcharges):
                 surcharge = self._sirvoy_product("SIRVOY-SURCHARGE", "Sirvoy Surcharges", company)
                 service_lines.append(
-                    self._service_line(surcharge, surcharge.name, 1, currency.round(surcharges), checkin, checkout, company)
+                    self._service_line(surcharge, surcharge.name, 1, 0.0 if prepaid else currency.round(surcharges),
+                                       checkin, checkout, company)
                 )
 
         folio = self.env["hotel.folio"].create(

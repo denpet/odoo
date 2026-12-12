@@ -124,6 +124,8 @@ The eden.ph server must resolve `intranet.eden.ph` to the Odoo server and reach 
   - Additional items and `totalSurcharges` are added as service lines on the booking's first folio.
   - All Sirvoy amounts are treated as VAT-inclusive. The lines use a price-included copy of the product's
     tax, `<tax> (incl.)`, which is created when first needed.
+  - If the Sirvoy `bookingSource` is Expedia, Agoda or Booking.com, the guest has paid the OTA: every line
+    (room, additional items, surcharges) is created with unit price 0.
 - Rooms are matched by **Sirvoy Room Name** on the hotel room, or by the Odoo room name if that field is empty.
 - Every callback is logged under Hotel Management → Configuration → **Sirvoy Webhook Events**. Repeated
   callbacks for the same booking room don't create a second folio. An error such as an unknown room creates

@@ -160,3 +160,24 @@ class TestSirvoyWebhook(HttpCase):
         event.action_reprocess()
         self.assertEqual(event.state, "done")
         self.assertEqual(event.folio_ids.partner_id.name, "Jane Doe #999")
+
+    def test_ota_source_detection(self):
+        Event = self.env["sirvoy.webhook.event"]
+        for source in ("Booking.com", "booking.com", "Expedia", "Expedia.com", "Agoda", "agoda.com"):
+            self.assertTrue(Event._is_prepaid_source({"bookingSource": source}), source)
+        for source in ("Front desk", "Online booking", "", None):
+            self.assertFalse(Event._is_prepaid_source({"bookingSource": source}), source)
+        self.assertFalse(Event._is_prepaid_source({}))
+
+    def test_ota_booking_priced_zero(self):
+        self._post(self._payload(bookingSource="Booking.com"))
+        folio = self._folios()
+        self.assertEqual(len(folio), 1)
+        self.assertEqual(folio.room_line_ids.product_uom_qty, 3)
+        self.assertEqual(len(folio.service_line_ids), 2)  # breakfast + surcharges kept, at 0
+        self.assertFalse(any(folio.room_line_ids.mapped("price_unit") + folio.service_line_ids.mapped("price_unit")))
+        self.assertAlmostEqual(folio.amount_total, 0)
+
+    def test_direct_booking_keeps_price(self):
+        self._post(self._payload(bookingSource="Front desk"))
+        self.assertAlmostEqual(self._folios().amount_total, 5300)
