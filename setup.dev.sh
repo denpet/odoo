@@ -110,7 +110,7 @@ log "Done. Open http://localhost:8069 (database $DB, login admin / admin); mail:
 if (( ! initialised )); then
   cat <<EOF
 First-time steps:
-  - Create the rooms, the Charge to Room payment method and the POS setups (see README).
+  - Create the rooms, the Charge to Room payment method and the POS setups (README: Manual setup after install).
 Logs: $C logs -f odoo
 EOF
 fi

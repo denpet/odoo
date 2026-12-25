@@ -134,7 +134,7 @@ First-time steps:
   - Log in as admin / admin and change the admin password immediately.
   - Give users Hotel Management + Sales rights (Settings -> Users).
   - Set the Sirvoy secret in System Parameter hotel_sirvoy_webhook.token.
-  - Create the rooms, the Charge to Room payment method and the POS setups (see README).
+  - Create the rooms, the Charge to Room payment method and the POS setups (README: Manual setup after install).
   - Install the root CA $HOME/certs/edenCA.crt as a trusted root on every client PC/tablet.
 EOF
 fi

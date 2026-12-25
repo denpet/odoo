@@ -57,13 +57,8 @@ and income account; the folio invoice books revenue and output VAT when the gues
 Orders charged before module version 19.0.1.1.0 were booked the old way (revenue + VAT at the POS,
 via the *Guest Ledger (Room Charges)* clearing account) and are still settled that way.
 
-The module creates no records on install. Set up per company by hand:
-1. Account *Guest Ledger (Room Charges)*, type Current Assets, allow reconciliation.
-2. Service product *Restaurant / POS Room Charge*, no taxes, income account = that clearing account.
-3. Bank journal *Room Charges*.
-4. Payment method *Charge to Room* (Point of Sale → Configuration → Payment Methods): journal *Room Charges*,
-   outstanding account = the clearing account, tick **Charge to Room**, Room Charge Product = the product above.
-5. Add it to each POS (Point of Sale → Configuration → Settings → Payment Methods; close any open session first).
+The module creates no records on install: set up the clearing account, journal, product and payment
+method by hand, see [Manual setup after install](#manual-setup-after-install), step 5.
 
 Tests: `docker compose -f compose.dev.yml run --rm odoo -d odoo -u pos_hotel_room_charge --test-tags /pos_hotel_room_charge --stop-after-init`
 
@@ -90,7 +85,8 @@ location = /api/sirvoy {
 The eden.ph server must resolve `intranet.eden.ph` to the Odoo server and reach its port 8069.
 
 - The token is the system parameter `hotel_sirvoy_webhook.token` (Settings → Technical → System Parameters).
-  Create it by hand with the secret from Sirvoy; it is never stored in git.
+  Create it by hand with the secret from Sirvoy (see [Manual setup after install](#manual-setup-after-install),
+  step 3); it is never stored in git.
   A missing or wrong token gets 403, and Sirvoy's periodic GET health check gets 200.
 - When a callback has `bookingIsCheckedIn` (and is not cancelled or checked out), each room of the booking gets
   a new customer `<guest name> #<Sirvoy room name>` and an open (draft) folio:
@@ -112,6 +108,87 @@ The eden.ph server must resolve `intranet.eden.ph` to the Odoo server and reach 
 
 Install: `docker compose -f compose.dev.yml run --rm odoo -d odoo -i hotel_sirvoy_webhook --stop-after-init`
 Tests: `docker compose -f compose.dev.yml run --rm odoo -d odoo -u hotel_sirvoy_webhook --test-tags /hotel_sirvoy_webhook --stop-after-init`
+
+## Manual setup after install
+
+None of our modules create configuration records, so after installing (`./setup.dev.sh`, `./setup.sh` or
+the manual steps under Production) do the following in the Odoo web interface, in this order. The company
+must already have its Philippine chart of accounts (`l10n_ph`). On an existing database most of this is
+probably done already: check rather than create duplicates.
+
+### 1. Developer mode
+**Settings →** scroll to the bottom **→ Activate the developer mode.** Needed for System Parameters and
+some account fields.
+
+### 2. Hotel and Sales rights
+The hotel modules don't put anyone in their groups, not even `admin`. Without them the Hotel Management
+app only shows "Pdf Reports" or fails with "You are not allowed to access 'Reservation' (hotel.reservation)
+records". Folios are sales orders, so hotel staff also need Sales rights.
+1. **Settings → Users →** open the user (start with *Administrator*).
+2. **Hotel Management:** Manager (or User for staff).
+3. **Sales:** at least *User: Own Documents Only*.
+4. Save. Repeat for every hotel user.
+
+### 3. Sirvoy webhook token
+Until this exists, every Sirvoy callback gets 403.
+1. **Settings → Technical → Parameters → System Parameters → New.**
+2. Key: `hotel_sirvoy_webhook.token`
+3. Value: the secret from Sirvoy (the `?token=` part of the callback URL configured in Sirvoy).
+
+### 4. Room types and rooms
+1. **Hotel Management → Configuration → Room → Room Types:** create *Double*, *Twin*, *Suite* and *Bed*.
+2. **Hotel Management → Configuration → Room → Rooms:** create each room. The **Sirvoy Room Name** must
+   match the room name in Sirvoy exactly, otherwise Sirvoy check-ins fail with "unknown room".
+   Also set the price and VAT on each room.
+
+| Room name | Sirvoy Room Name | Type | Capacity |
+|---|---|---|---|
+| Room 01 | Double 01 | Double | 2 |
+| Room 02 | Twin 02 | Twin | 2 |
+| Room 03 | Double 03 | Double | 2 |
+| Room 04 | Twin 04 | Twin | 2 |
+| Room 05 | Twin 05 | Twin | 2 |
+| Room 06 | Double 06 | Double | 2 |
+| Room 07 | Double 07 | Double | 2 |
+| Room 08 | Twin 08 | Twin | 2 |
+| Room 09 | Double 09 | Double | 2 |
+| Room 10 | Double 10 | Double | 2 |
+| Suite | Suite | Suite | 4 |
+| Bed 01 … Bed 24 | Bed 01 … Bed 24 | Bed | 1 |
+
+35 rooms in total.
+
+### 5. Charge to Room accounting (once per company)
+1. **Clearing account** — **Accounting → Configuration → Chart of Accounts → New:** code: a free one
+   next to the Liquidity Transfer account (e.g. `101400`); name *Guest Ledger (Room Charges)*;
+   type **Current Assets**; tick **Allow Reconciliation**.
+2. **Journal** — **Accounting → Configuration → Journals → New:** name *Room Charges*, type **Bank**,
+   short code `ROOM`.
+3. **Product** — **Point of Sale → Products → New:** name *Restaurant / POS Room Charge*, product type
+   **Service**, sales price 0, **no customer taxes**, invoicing policy *Ordered quantities*;
+   **Accounting tab → Income Account:** *Guest Ledger (Room Charges)*.
+4. **Payment method** — **Point of Sale → Configuration → Payment Methods → New:** name *Charge to Room*,
+   journal *Room Charges*, Outstanding Account *Guest Ledger (Room Charges)*, tick **Charge to Room**,
+   Room Charge Product *Restaurant / POS Room Charge*. Leave split transactions off: saving fails if it
+   is on or if the journal is not a Bank journal.
+
+### 6. POS setups and their payment methods
+Create each POS (**Point of Sale → Configuration → Point of Sales**, e.g. *Restaurant* and *Bar*) and give
+each exactly these four payment methods:
+
+| Method | How |
+|---|---|
+| Cash | Odoo allows a cash method in only one POS, so each POS needs its own: create a journal *Cash \<POS name\>* (type **Cash**), then a payment method *Cash* on it. |
+| Emergency | Same as Cash: journal *Emergency \<POS name\>* (type **Cash**) and a method *Emergency* on it. |
+| Card | Shared by all POS. Use Odoo's *Card* method if it exists; otherwise create it on the company's **Bank** journal (not *Room Charges*) with Outstanding Account *Outstanding Receipts*. |
+| Charge to Room | Shared, from step 5. |
+
+Then **Point of Sale → Configuration → Settings →** select the POS **→ Payment Methods:** set exactly those
+four and save. Close any open session of that POS first.
+
+### 7. Archive unused payment methods
+**Point of Sale → Configuration → Payment Methods →** select the methods no POS uses (e.g. *Customer
+Account*) **→ Actions → Archive.** Their past payments are kept.
 
 ## Development
 
@@ -190,16 +267,10 @@ Setup
    $C run --rm odoo -d odoo --stop-after-init -i \
      hotel,hotel_reservation,hotel_housekeeping,hotel_restaurant,report_hotel_reservation,report_hotel_restaurant,pos_restaurant,pos_hotel_room_charge,hotel_sirvoy_webhook
    ```
-   Then set up by hand: room types and rooms (with their **Sirvoy Room Name**), the Charge to Room
-   payment method (see `pos_hotel_room_charge`), the POS setups and their payment methods, and the
-   `hotel_sirvoy_webhook.token` system parameter.
 3. Start: `docker compose -f compose.prod.yml up -d`
 4. Open https://intranet.eden.ph:8069, log in as `admin` / `admin` and **change the admin password immediately**.
-5. Give users hotel access: **Settings → Users → (user) → Hotel Management: Manager or User**, plus
-   **Sales** rights (folios are sales orders, so hotel staff also need a Sales group).
-   The hotel modules don't assign these groups to anyone; without them the app only shows
-   "Pdf Reports" or fails with "You are not allowed to access 'Reservation' (hotel.reservation)
-   records". This includes `admin`.
+5. Do the [Manual setup after install](#manual-setup-after-install): user rights, Sirvoy token,
+   rooms, Charge to Room and the POS setups.
 
 The database manager is disabled in production (`list_db = False`).
 
