@@ -238,7 +238,7 @@ class SirvoyWebhookEvent(models.Model):
         guest = data.get("guest") or {}
         partner = self.env["res.partner"].create(
             {
-                "name": f"{self._sirvoy_guest_name(data, room)} #{room_name}",
+                "name": f"{room_name} - {self._sirvoy_guest_name(data, room)}",
                 "email": guest.get("email") or False,
                 "phone": guest.get("phone") or False,
                 "ref": f"Sirvoy {booking_id}",
