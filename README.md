@@ -57,39 +57,15 @@ and income account; the folio invoice books revenue and output VAT when the gues
 Orders charged before module version 19.0.1.1.0 were booked the old way (revenue + VAT at the POS,
 via the *Guest Ledger (Room Charges)* clearing account) and are still settled that way.
 
-On install it creates, per company: the clearing account, a *Room Charges* bank journal, the product and
-the *Charge to Room* payment method, and adds the method to every POS **without an open session**.
-For a POS that had a session open: close the session, then add *Charge to Room* under
-Point of Sale → Configuration → Settings → Payment Methods.
+The module creates no records on install. Set up per company by hand:
+1. Account *Guest Ledger (Room Charges)*, type Current Assets, allow reconciliation.
+2. Service product *Restaurant / POS Room Charge*, no taxes, income account = that clearing account.
+3. Bank journal *Room Charges*.
+4. Payment method *Charge to Room* (Point of Sale → Configuration → Payment Methods): journal *Room Charges*,
+   outstanding account = the clearing account, tick **Charge to Room**, Room Charge Product = the product above.
+5. Add it to each POS (Point of Sale → Configuration → Settings → Payment Methods; close any open session first).
 
 Tests: `docker compose -f compose.dev.yml run --rm odoo -d odoo -u pos_hotel_room_charge --test-tags /pos_hotel_room_charge --stop-after-init`
-
-## Custom module: `pos_eden_payment_methods` (fixed POS payment methods)
-
-Every POS gets exactly these payment methods, no more:
-
-| Method | Scope |
-|---|---|
-| Cash | own cash journal per POS (*Cash <POS name>*); Odoo allows a cash method in one POS only |
-| Emergency | own cash journal per POS (*Emergency <POS name>*) |
-| Card | shared, Odoo's default card method on the company *Bank* journal |
-| Charge to Room | shared, from `pos_hotel_room_charge` |
-
-It applies when a POS is created (onboarding cards or manually) and on every install/upgrade of the
-module (so on every `./setup.sh` / `./setup.dev.sh` run) to each POS **without an open session**.
-Methods no POS uses any more (Customer Account, ...) are archived; their past
-payments stay. A POS with an open session is skipped with a warning in the log: close the session and
-run the setup again.
-
-Tests: `docker compose -f compose.dev.yml run --rm odoo -d odoo -u pos_eden_payment_methods --test-tags /pos_eden_payment_methods --stop-after-init`
-
-## Custom module: `hotel_eden_rooms` (default rooms)
-
-On install it creates the room types *Double*, *Twin*, *Suite* and *Bed* and Eden's 35 rooms, each with
-its **Sirvoy Room Name** so Sirvoy check-ins find the room: Room 01–10 (Double 01, Twin 02, ...), Suite,
-and Bed 01–24. The list is in `addons/custom/hotel_eden_rooms/hooks.py`. Default capacity: Double 2,
-Twin 2, Suite 4, Bed 1. It runs on install only and skips any room whose Sirvoy Room Name already
-exists, so rooms edited or deleted later are left alone.
 
 ## Custom module: `hotel_sirvoy_webhook` (Sirvoy check-in → folio)
 
@@ -114,7 +90,7 @@ location = /api/sirvoy {
 The eden.ph server must resolve `intranet.eden.ph` to the Odoo server and reach its port 8069.
 
 - The token is the system parameter `hotel_sirvoy_webhook.token` (Settings → Technical → System Parameters).
-  It is set to a random value on install; replace it with the secret from Sirvoy. It is never stored in git.
+  Create it by hand with the secret from Sirvoy; it is never stored in git.
   A missing or wrong token gets 403, and Sirvoy's periodic GET health check gets 200.
 - When a callback has `bookingIsCheckedIn` (and is not cancelled or checked out), each room of the booking gets
   a new customer `<guest name> #<Sirvoy room name>` and an open (draft) folio:
@@ -212,18 +188,18 @@ Setup
      --db_password="$(grep ^POSTGRES_PASSWORD .env.prod | cut -d= -f2)" < scripts/setup_company_ph.py
    $C run --rm odoo -d odoo -i account,l10n_ph --stop-after-init
    $C run --rm odoo -d odoo --stop-after-init -i \
-     hotel,hotel_reservation,hotel_housekeeping,hotel_restaurant,report_hotel_reservation,report_hotel_restaurant,pos_restaurant,pos_hotel_room_charge,pos_eden_payment_methods,hotel_sirvoy_webhook,hotel_eden_rooms
+     hotel,hotel_reservation,hotel_housekeeping,hotel_restaurant,report_hotel_reservation,report_hotel_restaurant,pos_restaurant,pos_hotel_room_charge,hotel_sirvoy_webhook
    ```
-   Then create the POS setups from the Point of Sale app (Restaurant / Bar cards); each new POS
-   automatically gets Cash, Emergency, Card and Charge to Room (and nothing else).
+   Then set up by hand: room types and rooms (with their **Sirvoy Room Name**), the Charge to Room
+   payment method (see `pos_hotel_room_charge`), the POS setups and their payment methods, and the
+   `hotel_sirvoy_webhook.token` system parameter.
 3. Start: `docker compose -f compose.prod.yml up -d`
 4. Open https://intranet.eden.ph:8069, log in as `admin` / `admin` and **change the admin password immediately**.
 5. Give users hotel access: **Settings → Users → (user) → Hotel Management: Manager or User**, plus
    **Sales** rights (folios are sales orders, so hotel staff also need a Sales group).
    The hotel modules don't assign these groups to anyone; without them the app only shows
    "Pdf Reports" or fails with "You are not allowed to access 'Reservation' (hotel.reservation)
-   records". `hotel_reservation_eden` gives `admin` Hotel Management / Manager automatically;
-   every other user still needs it set by hand.
+   records". This includes `admin`.
 
 The database manager is disabled in production (`list_db = False`).
 

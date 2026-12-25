@@ -1,7 +1,7 @@
 {
     "name": "Hotel - Sirvoy booking webhook",
     "summary": "Create a guest and an open folio when Sirvoy reports a check-in",
-    "version": "19.0.1.0.0",
+    "version": "19.0.1.0.1",
     "category": "Generic Modules/Hotel Management",
     "license": "LGPL-3",
     "author": "Eden",
@@ -11,6 +11,5 @@
         "views/sirvoy_webhook_event_views.xml",
         "views/hotel_views.xml",
     ],
-    "post_init_hook": "post_init_hook",
     "installable": True,
 }

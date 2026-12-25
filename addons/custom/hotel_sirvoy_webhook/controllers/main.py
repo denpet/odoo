@@ -5,7 +5,7 @@ import logging
 from odoo import SUPERUSER_ID, http
 from odoo.http import request
 
-from ..hooks import TOKEN_PARAM
+TOKEN_PARAM = "hotel_sirvoy_webhook.token"
 
 _logger = logging.getLogger(__name__)
 

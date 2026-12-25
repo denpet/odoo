@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<odoo>
-    <!-- Runs on every install and upgrade, so a POS skipped because of an open session is fixed
-         by the next ./setup.sh / ./setup.dev.sh run. -->
-    <function model="pos.config" name="_eden_apply_to_all"/>
-</odoo>

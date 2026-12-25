@@ -5,7 +5,7 @@ from datetime import timedelta
 from odoo import fields
 from odoo.tests import HttpCase, tagged
 
-from ..hooks import TOKEN_PARAM
+from ..controllers.main import TOKEN_PARAM
 
 
 @tagged("post_install", "-at_install")

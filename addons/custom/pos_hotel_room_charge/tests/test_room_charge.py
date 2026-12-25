@@ -14,8 +14,20 @@ class TestRoomCharge(TestPoSCommon):
         super().setUpClass()
         cls.env.user.group_ids |= cls.env.ref("hotel.group_hotel_manager") | cls.env.ref("sales_team.group_sale_manager")
         cls.config = cls.basic_config
-        cls.room_pm = cls.env["pos.payment.method"]._room_charge_setup_company(cls.env.company)
-        cls.clearing = cls.room_pm.outstanding_account_id
+        cls.clearing = cls.env["account.account"].create({
+            "name": "Guest Ledger (Room Charges)", "code": "101499", "account_type": "asset_current",
+            "reconcile": True,
+        })
+        room_product = cls.env["product.product"].create({
+            "name": "Restaurant / POS Room Charge", "type": "service", "list_price": 0.0,
+            "taxes_id": [(5, 0, 0)], "property_account_income_id": cls.clearing.id,
+        })
+        journal = cls.env["account.journal"].create({"name": "Room Charges", "code": "ROOMT", "type": "bank"})
+        cls.room_pm = cls.env["pos.payment.method"].create({
+            "name": "Charge to Room", "journal_id": journal.id, "outstanding_account_id": cls.clearing.id,
+            "is_room_charge": True, "room_charge_product_id": room_product.id,
+        })
+        cls.config.payment_method_ids = [(4, cls.room_pm.id)]
         cls.vat_account = cls.tax_received_account
         cls.vat = cls.env["account.tax"].create({
             "name": "VAT 12%", "amount": 12, "amount_type": "percent", "type_tax_use": "sale",
@@ -48,12 +60,6 @@ class TestRoomCharge(TestPoSCommon):
     def _balance(self, account):
         lines = self.env["account.move.line"].search([("account_id", "=", account.id), ("parent_state", "=", "posted")])
         return sum(lines.mapped("balance"))
-
-    def test_setup_is_consistent(self):
-        self.assertIn(self.room_pm, self.config.payment_method_ids)
-        self.assertEqual(self.room_pm.room_charge_product_id.type, "service")
-        # idempotent
-        self.assertEqual(self.env["pos.payment.method"]._room_charge_setup_company(self.env.company), self.room_pm)
 
     def test_charge_to_room_full_cycle(self):
         income = self.beer._get_product_accounts()["income"]
@@ -107,10 +113,6 @@ class TestRoomCharge(TestPoSCommon):
         self.assertEqual(set(self.pos_session.order_ids.mapped("state")), {"done"})
         self.assertAlmostEqual(self._balance(income), income_before - 100.0)
         self.assertAlmostEqual(self._balance(self.clearing), 0.0)
-
-    def test_new_pos_gets_room_charge(self):
-        config = self.env["pos.config"].create({"name": "New Bar"})
-        self.assertIn(self.room_pm, config.payment_method_ids)
 
     def test_mixed_payment_rejected(self):
         self.open_new_session()
