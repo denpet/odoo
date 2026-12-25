@@ -159,13 +159,23 @@ Until this exists, every Sirvoy callback gets 403.
 35 rooms in total.
 
 ### 5. Charge to Room accounting (once per company)
-1. **Clearing account** — **Accounting → Configuration → Chart of Accounts → New:** code: a free one
-   next to the Liquidity Transfer account (e.g. `101400`); name *Guest Ledger (Room Charges)*;
-   type **Current Assets**; tick **Allow Reconciliation**.
+1. **Clearing account** — **Accounting → Configuration → Chart of Accounts → New** (adds a row to the
+   list): code: a free one next to *Liquidity Transfer* (`100201` in the Philippine chart, so e.g. `100202`); name
+   *Guest Ledger (Room Charges)*; type **Current Assets**; then switch on the **Allow Reconciliation**
+   toggle in that row. The toggle is only in this list, not on the account form.
 2. **Journal** — **Accounting → Configuration → Journals → New:** name *Room Charges*, type **Bank**,
-   short code `ROOM`.
+   **Sequence Prefix** `ROOM`. **Bank Account**: on a new journal you can leave it empty and Odoo
+   creates one on save. If it is required (the journal was already saved), type *Room Charges* in it →
+   **Create and edit...** → code: the next free one after *Bank* `100001` (e.g. `100002`), type
+   **Bank and Cash** → save. Don't use *Guest Ledger (Room Charges)* here: it isn't offered (only Bank and
+   Cash accounts are) and belongs on the payment method in step 4.
+   The journal is not a real bank account: Odoo only lets a POS payment method use a Cash or
+   a Bank journal, and a Cash journal can only belong to one POS. Room-charge orders post nothing to it
+   (their revenue and VAT are booked by the folio invoice at checkout), so it stays empty. Odoo adds it
+   to the Accounting dashboard; remove it from favourites there if it is in the way.
 3. **Product** — **Point of Sale → Products → New:** name *Restaurant / POS Room Charge*, product type
-   **Service**, sales price 0, **no customer taxes**, invoicing policy *Ordered quantities*;
+   **Service**, sales price 0, **no customer taxes**, invoicing policy **Prepaid/Fixed Price** (shown as *Ordered quantities* when
+   the Project app isn't installed; not *Based on Delivered Quantity*, or the folio lines are never invoiced);
    **Accounting tab → Income Account:** *Guest Ledger (Room Charges)*.
 4. **Payment method** — **Point of Sale → Configuration → Payment Methods → New:** name *Charge to Room*,
    journal *Room Charges*, Outstanding Account *Guest Ledger (Room Charges)*, tick **Charge to Room**,
@@ -173,18 +183,41 @@ Until this exists, every Sirvoy callback gets 403.
    is on or if the journal is not a Bank journal.
 
 ### 6. POS setups and their payment methods
-Create each POS (**Point of Sale → Configuration → Point of Sales**, e.g. *Restaurant* and *Bar*) and give
-each exactly these four payment methods:
+Each POS gets exactly four payment methods: its own **Cash** and **Emergency** (Odoo allows a cash
+method in only one POS), and the shared **Card** and **Charge to Room**. Odoo creates none of these for
+us: it only adds default methods when no payment method exists yet, and *Charge to Room* now does.
+Below for the POS *Restaurant* and *Bar*; for another POS repeat its rows with its own name.
 
-| Method | How |
-|---|---|
-| Cash | Odoo allows a cash method in only one POS, so each POS needs its own: create a journal *Cash \<POS name\>* (type **Cash**), then a payment method *Cash* on it. |
-| Emergency | Same as Cash: journal *Emergency \<POS name\>* (type **Cash**) and a method *Emergency* on it. |
-| Card | Shared by all POS. Use Odoo's *Card* method if it exists; otherwise create it on the company's **Bank** journal (not *Room Charges*) with Outstanding Account *Outstanding Receipts*. |
-| Charge to Room | Shared, from step 5. |
+1. **POS** — **Point of Sale → Configuration → Point of Sales → New:** *Restaurant*, save; again for
+   *Bar*. Use this menu, not the onboarding cards on the Point of Sale dashboard: those add an extra
+   *Cash* and a *Customer Account* method.
+2. **Journals** — **Accounting → Configuration → Journals → New**, one per row. Leave **Cash Account**
+   empty: Odoo creates a *Bank and Cash* account with the journal's name on save.
 
-Then **Point of Sale → Configuration → Settings →** select the POS **→ Payment Methods:** set exactly those
-four and save. Close any open session of that POS first.
+   | Journal name | Type | Sequence Prefix |
+   |---|---|---|
+   | Cash Restaurant | Cash | `CSHR` |
+   | Emergency Restaurant | Cash | `EMGR` |
+   | Cash Bar | Cash | `CSHB` |
+   | Emergency Bar | Cash | `EMGB` |
+
+   Card uses the existing **Bank** journal and Charge to Room the *Room Charges* journal from step 5,
+   so they need no new journal.
+3. **Payment methods** — **Point of Sale → Configuration → Payment Methods → New**, one per row. The
+   **Point of Sale** field on the form adds the method to the POS directly.
+
+   | Name | Journal | Outstanding Account | Point of Sale |
+   |---|---|---|---|
+   | Cash | Cash Restaurant | – | Restaurant |
+   | Emergency | Emergency Restaurant | – | Restaurant |
+   | Cash | Cash Bar | – | Bar |
+   | Emergency | Emergency Bar | – | Bar |
+   | Card | Bank | Outstanding Receipts | Restaurant, Bar |
+
+   Then open *Charge to Room* (step 5) and set its **Point of Sale** to *Restaurant, Bar*.
+4. **Check** — **Point of Sale → Configuration → Settings →** select each POS **→ Payment Methods:** it
+   must show exactly Cash, Emergency, Card and Charge to Room. Remove anything else. Close any open
+   session of that POS before changing its payment methods.
 
 ### 7. Archive unused payment methods
 **Point of Sale → Configuration → Payment Methods →** select the methods no POS uses (e.g. *Customer
