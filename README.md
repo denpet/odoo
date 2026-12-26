@@ -89,15 +89,23 @@ The eden.ph server must resolve `intranet.eden.ph` to the Odoo server and reach 
   step 3); it is never stored in git.
   A missing or wrong token gets 403, and Sirvoy's periodic GET health check gets 200.
 - When a callback has `bookingIsCheckedIn` (and is not cancelled or checked out), each room of the booking gets
-  a new customer `<guest name> #<Sirvoy room name>` and an open (draft) folio:
+  a new customer `<Sirvoy room name> - <guest name>` and an open (draft) folio:
   - Check-in is the moment the callback arrives, so POS room charges work right away. Check-out is the
     departure date at 12:00 (Asia/Manila).
-  - The room line is the Sirvoy `roomTotal`, split over the nights.
+  - The room line uses the Sirvoy room `quantity` and `price`. If those don't add up to `roomTotal`, the
+    `roomTotal` is spread over the nights instead.
   - Additional items and `totalSurcharges` are added as service lines on the booking's first folio.
   - All Sirvoy amounts are treated as VAT-inclusive. The lines use a price-included copy of the product's
     tax, `<tax> (incl.)`, which is created when first needed.
-  - If the Sirvoy `bookingSource` is Expedia, Agoda or Booking.com, the guest has paid the OTA: every line
-    (room, additional items, surcharges) is created with unit price 0.
+  - Bookings from Expedia, Booking.com and Agoda are paid to the OTA: every line (room, additional items,
+    surcharges) is created with unit price 0, and the room line's quantity is Sirvoy's `quantity`. The
+    channel comes from `bookingSource`. For `bookingSource` "import", it comes from `internalComment`:
+    "Import ID: EXP-…" is Expedia and "Import ID: AGO-…" is Agoda. The usual room line text (room, nights,
+    Sirvoy booking) gets the guest's price added, rounded to whole PHP, for example
+    `101, 3 night(s), Sirvoy booking 4711, Prepaid Agoda 5,422p`:
+    - Expedia: `Prepaid Expedia 5,196p`, `roomTotal` / 0.86607
+    - Booking.com: `Prepaid Booking.com 4,500p`, `roomTotal`
+    - Agoda: `Prepaid Agoda 5,422p`, `roomTotal` / 0.83
 - Rooms are matched by **Sirvoy Room Name** on the hotel room, or by the Odoo room name if that field is empty.
 - Every callback is logged under Hotel Management → Configuration → **Sirvoy Webhook Events**. Repeated
   callbacks for the same booking room don't create a second folio. An error such as an unknown room creates

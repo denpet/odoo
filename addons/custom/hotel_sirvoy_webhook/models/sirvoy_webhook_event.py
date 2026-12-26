@@ -7,15 +7,22 @@ import pytz
 
 from odoo import Command, api, fields, models
 from odoo.exceptions import UserError
+from odoo.tools import float_round
 
 _logger = logging.getLogger(__name__)
 
 DEFAULT_TZ = "Asia/Manila"
 CHECKOUT_TIME = time(12, 0)  # folio check-out on the departure date
 CHECKIN_TIME = time(14, 0)  # used only when the check-in arrives outside the stay dates
-# Bookings from these channels are paid to the OTA: their folio lines are priced 0.
-# Matched against Sirvoy's bookingSource, lowercased with everything but letters and digits removed.
-PREPAID_SOURCES = ("expedia", "agoda", "bookingcom")
+# Bookings from these channels are paid to the OTA: their folio lines are priced 0, and the room line
+# shows the guest's price: roomTotal divided by the share the OTA pays out to us.
+# key: matched in Sirvoy's bookingSource, lowercased with everything but letters and digits removed.
+# import_prefix: an imported booking (bookingSource "import") whose internalComment starts with it.
+PREPAID_CHANNELS = (
+    {"key": "expedia", "name": "Expedia", "factor": 0.86607, "import_prefix": "import id: exp-"},
+    {"key": "bookingcom", "name": "Booking.com", "factor": 1.0, "import_prefix": None},
+    {"key": "agoda", "name": "Agoda", "factor": 0.83, "import_prefix": "import id: ago-"},
+)
 
 
 class SirvoyWebhookEvent(models.Model):
@@ -173,10 +180,32 @@ class SirvoyWebhookEvent(models.Model):
         return checkin, checkout
 
     @api.model
-    def _is_prepaid_source(self, data):
-        """True if Sirvoy's bookingSource is Expedia, Agoda or Booking.com."""
+    def _prepaid_channel(self, data):
+        """The PREPAID_CHANNELS entry the booking was paid through, or None.
+
+        Matches Sirvoy's bookingSource (Expedia, Booking.com, Agoda), or for an imported booking
+        the start of its internalComment ("Import ID: EXP-", "Import ID: AGO-").
+        """
         source = "".join(ch for ch in str(data.get("bookingSource") or "").lower() if ch.isalnum())
-        return any(name in source for name in PREPAID_SOURCES)
+        if source == "import":
+            comment = str(data.get("internalComment") or "").strip().lower()
+            return next((c for c in PREPAID_CHANNELS
+                         if c["import_prefix"] and comment.startswith(c["import_prefix"])), None)
+        return next((c for c in PREPAID_CHANNELS if c["key"] in source), None)
+
+    @api.model
+    def _prepaid_label(self, channel, room_total):
+        """'Prepaid <channel> 12,345p': roomTotal / factor, rounded to whole PHP."""
+        amount = int(float_round(room_total / channel["factor"], precision_digits=0, rounding_method="HALF-UP"))
+        return f"Prepaid {channel['name']} {amount:,}p"
+
+    @api.model
+    def _room_qty_price(self, room, nights, room_total, currency):
+        """Sirvoy's quantity and price, if they make up roomTotal; else roomTotal spread over the nights."""
+        qty, price = self._float(room.get("quantity"), None), self._float(room.get("price"), None)
+        if qty and qty > 0 and price is not None and currency.is_zero(currency.round(qty * price) - room_total):
+            return qty, price
+        return self._split_amount(nights, room_total, currency)
 
     @api.model
     def _split_amount(self, qty, total, currency):
@@ -250,18 +279,23 @@ class SirvoyWebhookEvent(models.Model):
         room_total = room.get("roomTotal")
         if room_total is None:
             room_total = self._float(room.get("price")) * self._float(room.get("quantity"), 1.0)
-        prepaid = self._is_prepaid_source(data)
+        room_total = self._float(room_total)
+        channel = self._prepaid_channel(data)
+        prepaid = bool(channel)
+        label = self.env._("%(room)s, %(nights)s night(s), Sirvoy booking %(booking)s",
+                           room=hotel_room.name, nights=nights, booking=booking_id)
         if prepaid:
-            qty, unit = nights, 0.0
+            sirvoy_qty = self._float(room.get("quantity"), 0.0)
+            qty, unit = (sirvoy_qty if sirvoy_qty > 0 else nights), 0.0
+            label = f"{label}, {self._prepaid_label(channel, room_total)}"
         else:
-            qty, unit = self._split_amount(nights, self._float(room_total), currency)
+            qty, unit = self._room_qty_price(room, nights, room_total, currency)
         room_product = hotel_room.product_id
         room_lines = [
             Command.create(
                 {
                     "product_id": room_product.id,
-                    "name": self.env._("%(room)s, %(nights)s night(s), Sirvoy booking %(booking)s",
-                                       room=hotel_room.name, nights=nights, booking=booking_id),
+                    "name": label,
                     "checkin_date": checkin,
                     "checkout_date": checkout,
                     "product_uom_qty": qty,
