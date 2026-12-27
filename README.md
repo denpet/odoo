@@ -119,6 +119,14 @@ The eden.ph server must resolve `intranet.eden.ph` to the Odoo server and reach 
 Install: `docker compose -f compose.dev.yml run --rm odoo -d odoo -i hotel_sirvoy_webhook --stop-after-init`
 Tests: `docker compose -f compose.dev.yml run --rm odoo -d odoo -u hotel_sirvoy_webhook --test-tags /hotel_sirvoy_webhook --stop-after-init`
 
+## Custom module: `product_combo_item_sequence` (Combo Item Order)
+
+Adds a drag handle to the products inside a combo choice (**Point of Sale → Products → Combo Choices**),
+e.g. the pizza toppings. The POS and new order lines follow that order after the POS is reloaded.
+
+Install: `docker compose -f compose.dev.yml run --rm odoo -d odoo -i product_combo_item_sequence --stop-after-init`
+Tests: `docker compose -f compose.dev.yml run --rm odoo -d odoo -u product_combo_item_sequence --test-tags /product_combo_item_sequence --stop-after-init`
+
 ## Manual setup after install
 
 None of our modules create configuration records, so after installing (`./setup.dev.sh`, `./setup.sh` or
@@ -304,7 +312,7 @@ Setup
      --db_password="$(grep ^POSTGRES_PASSWORD .env.prod | cut -d= -f2)" < scripts/setup_company_ph.py
    $C run --rm odoo -d odoo -i account,l10n_ph --stop-after-init
    $C run --rm odoo -d odoo --stop-after-init -i \
-     hotel,hotel_reservation,hotel_housekeeping,hotel_restaurant,report_hotel_reservation,report_hotel_restaurant,pos_restaurant,pos_hotel_room_charge,hotel_sirvoy_webhook
+     hotel,hotel_reservation,hotel_housekeeping,hotel_restaurant,report_hotel_reservation,report_hotel_restaurant,pos_restaurant,pos_hotel_room_charge,hotel_sirvoy_webhook,product_combo_item_sequence
    ```
 3. Start: `docker compose -f compose.prod.yml up -d`
 4. Open https://intranet.eden.ph:8069, log in as `admin` / `admin` and **change the admin password immediately**.

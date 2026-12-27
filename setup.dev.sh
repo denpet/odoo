@@ -29,6 +29,7 @@ MODULES=(
   report_hotel_reservation report_hotel_restaurant
   hotel_reservation_eden
   pos_restaurant pos_hotel_room_charge hotel_sirvoy_webhook
+  product_combo_item_sequence
 )
 
 log() { printf '\n\033[1;34m==> %s\033[0m\n' "$*"; }
