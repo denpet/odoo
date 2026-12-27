@@ -70,19 +70,19 @@ class PosOrder(models.Model):
             self._room_charge_post_to_folio()
         return res
 
-    def _room_charge_line_vals(self, line, product):
-        """Itemised folio line with the POS line's price, discount and VAT.
+    def _room_charge_line_vals(self, line):
+        """Folio line for the sold product, with the POS line's price, discount and VAT.
 
-        The folio uses the generic service product (so no second delivery is created), and
-        remembers the income account the POS would have used for the folio invoice.
+        is_room_charge keeps the folio from delivering the product a second time, and the
+        line remembers the income account the POS would have used for the folio invoice.
         """
         name = line.full_product_name or line.product_id.display_name
         if line.customer_note:
             name = f"{name} ({line.customer_note})"
-        name = f"{name} [{self.pos_reference or self.name}]"
         base_line = line._prepare_base_line_for_taxes_computation()
         return {
-            "product_id": product.id,
+            "product_id": line.product_id.id,
+            "is_room_charge": True,
             "name": name,
             "product_uom_qty": line.qty,
             "price_unit": line.price_unit,
@@ -93,28 +93,33 @@ class PosOrder(models.Model):
 
     def _room_charge_post_to_folio(self):
         for order in self:
-            payments = order._room_charge_payments()
-            if not payments or order._room_charge_already_posted():
+            if not order._room_charge_payments() or order._room_charge_already_posted():
                 continue
             folio = order.hotel_folio_id.sudo()
-            product = payments[0].payment_method_id.room_charge_product_id
             line_vals = [
-                {
-                    **order._room_charge_line_vals(line, product),
-                    # One create, so the inherited sale line keeps the POS VAT (writing
-                    # order_id afterwards would recompute it from the product).
-                    "folio_id": folio.id,
-                    "pos_order_id": order.id,
-                    "ser_checkin_date": order.date_order,
-                    "ser_checkout_date": order.date_order,
-                }
+                order._room_charge_line_vals(line)
                 for line in order.lines
                 if not float_is_zero(line.qty, precision_digits=6)
                 and not line.currency_id.is_zero(line.price_subtotal_incl)
             ]
             if not line_vals:
                 continue
-            self.env["hotel.service.line"].sudo().create(line_vals)
+            # A section, not a note: it is only invoiced together with its own items.
+            header_vals = {
+                "display_type": "line_section",
+                "name": self.env._("Ticket %s", order.pos_reference or order.name),
+            }
+            common_vals = {
+                # In the same create, so the inherited sale line keeps the POS VAT (writing
+                # order_id afterwards would recompute it from the product).
+                "folio_id": folio.id,
+                "pos_order_id": order.id,
+                "ser_checkin_date": order.date_order,
+                "ser_checkout_date": order.date_order,
+            }
+            self.env["hotel.service.line"].sudo().create(
+                [{**vals, **common_vals} for vals in [header_vals, *line_vals]]
+            )
             vals = {
                 "room_charge_label": order.room_charge_label or folio._room_charge_label(),
                 "room_charge_vat_on_folio": True,

@@ -18,14 +18,10 @@ class TestRoomCharge(TestPoSCommon):
             "name": "Guest Ledger (Room Charges)", "code": "101499", "account_type": "asset_current",
             "reconcile": True,
         })
-        room_product = cls.env["product.product"].create({
-            "name": "Restaurant / POS Room Charge", "type": "service", "list_price": 0.0,
-            "taxes_id": [(5, 0, 0)], "property_account_income_id": cls.clearing.id,
-        })
         journal = cls.env["account.journal"].create({"name": "Room Charges", "code": "ROOMT", "type": "bank"})
         cls.room_pm = cls.env["pos.payment.method"].create({
             "name": "Charge to Room", "journal_id": journal.id, "outstanding_account_id": cls.clearing.id,
-            "is_room_charge": True, "room_charge_product_id": room_product.id,
+            "is_room_charge": True,
         })
         cls.config.payment_method_ids = [(4, cls.room_pm.id)]
         cls.vat_account = cls.tax_received_account
@@ -71,14 +67,18 @@ class TestRoomCharge(TestPoSCommon):
         self.assertEqual(order.partner_id, self.customer)
         self.assertTrue(order.room_charge_vat_on_folio)
 
-        line = self.folio.service_line_ids
-        self.assertEqual(len(line), 1)
+        header, line = self.folio.service_line_ids
+        self.assertEqual(header.display_type, "line_section")
+        self.assertEqual(header.name, f"Ticket {order.pos_reference}")
+        self.assertEqual(self.folio.order_id.order_line, header.service_line_id | line.service_line_id)
         self.assertEqual(line.pos_order_id, order)
+        self.assertEqual(line.product_id, self.beer)
         self.assertEqual(line.product_uom_qty, 2)
         self.assertAlmostEqual(line.price_unit, 100.0)
         self.assertEqual(line.tax_ids, self.vat)
         self.assertAlmostEqual(line.price_total, 224.0)
         self.assertIn("Beer", line.name)
+        self.assertNotIn(order.pos_reference, line.name)
 
         # The POS books nothing for a room charge: no revenue, no VAT, no payment
         income_before, vat_before = self._balance(income), self._balance(vat_account)
@@ -97,8 +97,59 @@ class TestRoomCharge(TestPoSCommon):
         self.assertAlmostEqual(invoice.amount_total, 224.0)
         self.assertAlmostEqual(invoice.amount_tax, 24.0)
         self.assertEqual(invoice.invoice_line_ids.account_id, income)
+        self.assertEqual(invoice.invoice_line_ids.mapped("display_type"), ["line_section", "product"])
         self.assertAlmostEqual(self._balance(income), income_before - 200.0)
         self.assertAlmostEqual(self._balance(vat_account), vat_before - 24.0)
+
+    def _check_not_delivered_twice(self):
+        """Charge 2 beers, invoice the folio: no second delivery and no second cost entry."""
+        self.open_new_session()
+        self.env["pos.order"].sync_from_ui([self._order(2, None)])
+        line = self.folio.service_line_ids.service_line_id.filtered("product_id")
+        self.assertEqual(line.product_id, self.beer)
+        self.folio.action_confirm()
+        # A quantity change on a confirmed order is what makes Odoo deliver
+        line.product_uom_qty = 3
+        self.assertFalse(self.folio.order_id.picking_ids)
+        self.assertFalse(line.move_ids)
+        self.assertEqual(line.qty_delivered, 3)
+        self.assertEqual(line.qty_to_invoice, 3)
+        invoice = self.folio.order_id._create_invoices()
+        invoice.action_post()
+        self.assertFalse(invoice.line_ids.filtered(lambda l: l.display_type == "cogs"))
+        self.assertAlmostEqual(invoice.amount_total, 336.0)
+
+    def test_storable_not_delivered_twice(self):
+        self.beer.write({"is_storable": True, "invoice_policy": "delivery", "standard_price": 40.0})
+        self._check_not_delivered_twice()
+
+    def test_real_time_valuation_cost_not_booked_twice(self):
+        self.beer.categ_id = self.categ_anglo
+        self.beer.write({"is_storable": True, "standard_price": 40.0})
+        self.assertEqual(self.beer.valuation, "real_time")
+        self._check_not_delivered_twice()
+
+    def test_charge_on_confirmed_folio_not_delivered(self):
+        self.beer.is_storable = True
+        self.folio.action_confirm()
+        self.open_new_session()
+        self.env["pos.order"].sync_from_ui([self._order(1, None)])
+        self.assertEqual(self.folio.service_line_ids.product_id, self.beer)
+        self.assertFalse(self.folio.order_id.picking_ids)
+
+    def test_later_invoice_only_shows_its_own_tickets(self):
+        self.open_new_session()
+        self.folio.action_confirm()
+        self.env["pos.order"].sync_from_ui([self._order(1, None)])
+        first = self.folio.order_id._create_invoices()
+        first.action_post()
+        self.env["pos.order"].sync_from_ui([self._order(2, None)])
+        second = self.folio.order_id._create_invoices()
+        headers = self.folio.service_line_ids.filtered("display_type")
+        self.assertEqual(len(headers), 2)
+        for invoice, header in zip([first, second], headers):
+            sections = invoice.invoice_line_ids.filtered(lambda l: l.display_type == "line_section")
+            self.assertEqual(sections.mapped("name"), [header.name])
 
     def test_session_books_only_other_orders(self):
         income = self.beer._get_product_accounts()["income"]

@@ -44,16 +44,18 @@ Lets the POS (restaurant with tables or plain counter) charge an order to a chec
 
 - POS payment screen → **Charge to Room** → pick the room/guest. It must be the only payment on the order;
   refunds work the same way and add negative lines.
-- Each item is added to the folio as its own line, with the POS price, discount and VAT, and is invoiced
-  at checkout. The folio gets a **POS Charges** button; the receipt shows the room and a guest signature
+- Each item is added to the folio as its own line, showing the product sold, with the POS price, discount and VAT, and is invoiced
+  at checkout. A *Ticket …* row above the items shows the POS ticket number. The folio gets a **POS Charges** button; the receipt shows the room and a guest signature
   line, but no VAT breakdown (the VAT is on the statement of account at checkout).
 - Only folios that are not cancelled and where now is between check-in and check-out can be charged.
 
 Accounting (VAT booked at checkout):
 The POS session close leaves room-charge orders out of its journal entry, so no revenue, VAT or payment
-is booked at the POS (stock moves are still valued by the session). The folio lines use the service
-product *Restaurant / POS Room Charge* (so nothing is delivered twice) but carry the sold product's VAT
-and income account; the folio invoice books revenue and output VAT when the guest checks out.
+is booked at the POS (stock moves are still valued by the session). The folio lines use
+the sold product with its VAT and income account, and are marked as POS room charges, so the folio neither
+delivers the product nor books its cost a second time; the folio invoice books revenue and output VAT when the guest checks out.
+Before module version 19.0.1.3.0 the lines used the service product *Restaurant / POS Room Charge*, with the
+item only in the description; existing lines keep it, so don't delete that product (archiving is fine).
 Orders charged before module version 19.0.1.1.0 were booked the old way (revenue + VAT at the POS,
 via the *Guest Ledger (Room Charges)* clearing account) and are still settled that way.
 
@@ -176,18 +178,14 @@ Until this exists, every Sirvoy callback gets 403.
    creates one on save. If it is required (the journal was already saved), type *Room Charges* in it →
    **Create and edit...** → code: the next free one after *Bank* `100001` (e.g. `100002`), type
    **Bank and Cash** → save. Don't use *Guest Ledger (Room Charges)* here: it isn't offered (only Bank and
-   Cash accounts are) and belongs on the payment method in step 4.
+   Cash accounts are) and belongs on the payment method in step 3.
    The journal is not a real bank account: Odoo only lets a POS payment method use a Cash or
    a Bank journal, and a Cash journal can only belong to one POS. Room-charge orders post nothing to it
    (their revenue and VAT are booked by the folio invoice at checkout), so it stays empty. Odoo adds it
    to the Accounting dashboard; remove it from favourites there if it is in the way.
-3. **Product** — **Point of Sale → Products → New:** name *Restaurant / POS Room Charge*, product type
-   **Service**, sales price 0, **no customer taxes**, invoicing policy **Prepaid/Fixed Price** (shown as *Ordered quantities* when
-   the Project app isn't installed; not *Based on Delivered Quantity*, or the folio lines are never invoiced);
-   **Accounting tab → Income Account:** *Guest Ledger (Room Charges)*.
-4. **Payment method** — **Point of Sale → Configuration → Payment Methods → New:** name *Charge to Room*,
-   journal *Room Charges*, Outstanding Account *Guest Ledger (Room Charges)*, tick **Charge to Room**,
-   Room Charge Product *Restaurant / POS Room Charge*. Leave split transactions off: saving fails if it
+3. **Payment method** — **Point of Sale → Configuration → Payment Methods → New:** name *Charge to Room*,
+   journal *Room Charges*, Outstanding Account *Guest Ledger (Room Charges)*, tick **Charge to Room**.
+   Leave split transactions off: saving fails if it
    is on or if the journal is not a Bank journal.
 
 ### 6. POS setups and their payment methods
