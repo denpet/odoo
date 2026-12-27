@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="product_combo_view_form" model="ir.ui.view">
+        <field name="name">product.combo.form.inherit.own.price</field>
+        <field name="model">product.combo</field>
+        <field name="inherit_id" ref="point_of_sale.product_combo_view_form"/>
+        <field name="arch" type="xml">
+            <field name="base_price" position="before">
+                <field name="charge_own_price"/>
+            </field>
+            <field name="base_price" position="attributes">
+                <attribute name="invisible">charge_own_price</attribute>
+            </field>
+            <field name="qty_free" position="attributes">
+                <attribute name="readonly">charge_own_price</attribute>
+                <attribute name="force_save">1</attribute>
+            </field>
+            <xpath expr="//field[@name='combo_item_ids']/list/field[@name='extra_price']" position="attributes">
+                <attribute name="column_invisible">parent.charge_own_price</attribute>
+            </xpath>
+        </field>
+    </record>
+</odoo>
