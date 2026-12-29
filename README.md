@@ -141,6 +141,14 @@ Example, pizza with toppings: a combo product *Pizza* (295) with two choices:
 Install: `docker compose -f compose.dev.yml run --rm odoo -d odoo -i pos_combo_own_price --stop-after-init`
 Tests: `docker compose -f compose.dev.yml run --rm odoo -d odoo -u pos_combo_own_price --test-tags /pos_combo_own_price --stop-after-init`
 
+## Custom module: `pos_table_customer_name` (Customer Name on Table)
+
+Shows the customer's name under the table number on the POS floor plan while the table has an open order
+with a customer set. Several orders with different customers on one table are listed comma-separated;
+long names are cut after three lines. Reload the POS after installing.
+
+Install: `docker compose -f compose.dev.yml run --rm odoo -d odoo -i pos_table_customer_name --stop-after-init`
+
 ## Manual setup after install
 
 None of our modules create configuration records, so after installing (`./setup.dev.sh`, `./setup.sh` or
@@ -326,7 +334,7 @@ Setup
      --db_password="$(grep ^POSTGRES_PASSWORD .env.prod | cut -d= -f2)" < scripts/setup_company_ph.py
    $C run --rm odoo -d odoo -i account,l10n_ph --stop-after-init
    $C run --rm odoo -d odoo --stop-after-init -i \
-     hotel,hotel_reservation,hotel_housekeeping,hotel_restaurant,report_hotel_reservation,report_hotel_restaurant,pos_restaurant,pos_hotel_room_charge,hotel_sirvoy_webhook,product_combo_item_sequence,pos_combo_own_price
+     hotel,hotel_reservation,hotel_housekeeping,hotel_restaurant,report_hotel_reservation,report_hotel_restaurant,pos_restaurant,pos_hotel_room_charge,hotel_sirvoy_webhook,product_combo_item_sequence,pos_combo_own_price,pos_table_customer_name
    ```
 3. Start: `docker compose -f compose.prod.yml up -d`
 4. Open https://intranet.eden.ph:8069, log in as `admin` / `admin` and **change the admin password immediately**.

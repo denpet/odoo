@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="pos_table_customer_name.FloorScreen" t-inherit="pos_restaurant.FloorScreen" t-inherit-mode="extension">
+        <xpath expr="//div[@t-esc='table.table_number']" position="after">
+            <t t-set="customerNames" t-value="table.customerNames"/>
+            <div t-if="customerNames" class="table-customer-name position-absolute start-50 translate-middle-x text-center smaller"
+                t-att-title="customerNames" t-esc="customerNames"/>
+        </xpath>
+    </t>
+</templates>

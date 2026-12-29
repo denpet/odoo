@@ -1,0 +1,11 @@
+.floor-table .table-customer-name {
+    // Just below the table number, which is centered on the table.
+    top: calc(50% + 1rem);
+    width: 90%;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    line-height: 1.2;
+}
