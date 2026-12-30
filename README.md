@@ -149,6 +149,23 @@ long names are cut after three lines. Reload the POS after installing.
 
 Install: `docker compose -f compose.dev.yml run --rm odoo -d odoo -i pos_table_customer_name --stop-after-init`
 
+## Custom module: `pos_multi_cash_control` (Count Emergency like Cash)
+
+Odoo only reconciles the first cash method of a POS. This module does the same for every other cash
+method, so **Emergency** is handled like **Cash**:
+
+- **Opening:** its own opening balance, prefilled with what was counted at the last closing.
+- **Closing:** expected (opening + payments), counted (with the bill/coin counter) and difference. The
+  POS's maximum allowed difference applies to it too.
+- **Accounting:** the difference is booked on the method's own journal, against that journal's profit or
+  loss account. Counts are logged on the session and shown on its form and in the Daily Sale report.
+
+*Cash In/Out* still applies to the main Cash drawer only. A session closed without a count (from the
+backend) books no Emergency difference. Reload the POS after installing.
+
+Install: `docker compose -f compose.dev.yml run --rm odoo -d odoo -i pos_multi_cash_control --stop-after-init`
+Tests: `docker compose -f compose.dev.yml run --rm odoo -d odoo -u pos_multi_cash_control --test-tags /pos_multi_cash_control --stop-after-init`
+
 ## Manual setup after install
 
 None of our modules create configuration records, so after installing (`./setup.dev.sh`, `./setup.sh` or
@@ -334,7 +351,7 @@ Setup
      --db_password="$(grep ^POSTGRES_PASSWORD .env.prod | cut -d= -f2)" < scripts/setup_company_ph.py
    $C run --rm odoo -d odoo -i account,l10n_ph --stop-after-init
    $C run --rm odoo -d odoo --stop-after-init -i \
-     hotel,hotel_reservation,hotel_housekeeping,hotel_restaurant,report_hotel_reservation,report_hotel_restaurant,pos_restaurant,pos_hotel_room_charge,hotel_sirvoy_webhook,product_combo_item_sequence,pos_combo_own_price,pos_table_customer_name
+     hotel,hotel_reservation,hotel_housekeeping,hotel_restaurant,report_hotel_reservation,report_hotel_restaurant,pos_restaurant,pos_hotel_room_charge,hotel_sirvoy_webhook,product_combo_item_sequence,pos_combo_own_price,pos_table_customer_name,pos_multi_cash_control
    ```
 3. Start: `docker compose -f compose.prod.yml up -d`
 4. Open https://intranet.eden.ph:8069, log in as `admin` / `admin` and **change the admin password immediately**.

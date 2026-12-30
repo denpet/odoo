@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates id="template" xml:space="preserve">
+    <t t-name="pos_multi_cash_control.ClosePosPopup" t-inherit="point_of_sale.ClosePosPopup" t-inherit-mode="extension">
+        <!-- Overview -->
+        <xpath expr="//div[hasclass('payment-methods-overview')]/div[@t-foreach='props.non_cash_payment_methods']/t[@t-set='_showDiff']" position="attributes">
+            <attribute name="t-value">showCount(pm)</attribute>
+        </xpath>
+        <xpath expr="//div[hasclass('payment-methods-overview')]/div[@t-foreach='props.non_cash_payment_methods']/div[1]" position="after">
+            <t t-if="pm.is_extra_cash">
+                <div class="extra-cash-opening d-flex align-items-center justify-content-between text-muted border-start ps-2">
+                    <span>Opening</span>
+                    <span t-esc="env.utils.formatCurrency(pm.opening)"/>
+                </div>
+                <div t-if="pm.payment_amount" class="d-flex align-items-center justify-content-between text-muted border-start ps-2">
+                    <span>Payments in <t t-esc="pm.name"/></span>
+                    <span t-esc="env.utils.formatCurrency(pm.payment_amount)"/>
+                </div>
+            </t>
+        </xpath>
+        <!-- Count -->
+        <xpath expr="//hr/following-sibling::div[@t-foreach='props.non_cash_payment_methods']/t[@t-set='_showDiff']" position="attributes">
+            <attribute name="t-value">showCount(pm)</attribute>
+        </xpath>
+        <xpath expr="//hr/following-sibling::div[@t-foreach='props.non_cash_payment_methods']//Input" position="attributes">
+            <attribute name="callback.bind">() => this.clearExtraCashDetails(pm.id)</attribute>
+        </xpath>
+        <xpath expr="//hr/following-sibling::div[@t-foreach='props.non_cash_payment_methods']//Input" position="after">
+            <button t-if="pm.is_extra_cash" class="extra-cash-details icon fa fa-money btn btn-secondary" t-on-click="() => this.openExtraCashDetails(pm.id)"/>
+        </xpath>
+    </t>
+</templates>

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates id="template" xml:space="preserve">
+    <t t-name="pos_multi_cash_control.OpeningControlPopup" t-inherit="point_of_sale.OpeningControlPopup" t-inherit-mode="extension">
+        <xpath expr="//div[hasclass('opening-cash-section')]" position="after">
+            <div t-foreach="state.extraCash" t-as="cash" t-key="cash.id" class="opening-extra-cash-section mb-3">
+                <label class="form-label">Opening <t t-esc="cash.name"/></label>
+                <div t-att-class="{ 'w-50': !ui.isSmall }" class="d-flex gap-1">
+                    <Input tModel="[cash, 'counted']"
+                        isValid.bind="env.utils.isValidFloat"
+                        callback.bind="() => this.clearExtraCashDetails(cash)"/>
+                    <div class="button icon btn btn-secondary btn-lg lh-lg" t-on-click="() => this.openExtraCashDetails(cash)">
+                        <i class="fa fa-money" role="img" title="Open the money details popup"/>
+                    </div>
+                </div>
+            </div>
+        </xpath>
+        <xpath expr="//button[@t-on-click='confirm']" position="attributes">
+            <attribute name="t-att-disabled">!env.utils.isValidFloat(state.openingCash) or !isExtraCashValid</attribute>
+        </xpath>
+    </t>
+</templates>
