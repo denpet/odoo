@@ -159,6 +159,12 @@ method, so **Emergency** is handled like **Cash**:
   POS's maximum allowed difference applies to it too.
 - **Accounting:** the difference is booked on the method's own journal, against that journal's profit or
   loss account. Counts are logged on the session and shown on its form and in the Daily Sale report.
+- Cash journals named **Emergency Restaurant** and **Emergency Sigbin Haus** are handled as
+  **Emergency Replenish** at register close: exclude those orders from the closing sales summary,
+  debit accounts `101002` and `101004` respectively, credit account `251001`, and omit sales and VAT
+  for the emergency-paid portion from the closing entry. For split payments, the remaining portion
+  stays as a sale with VAT. The account codes must exist in the POS company; emergency orders must
+  be non-invoiced.
 
 *Cash In/Out* still applies to the main Cash drawer only. A session closed without a count (from the
 backend) books no Emergency difference. Reload the POS after installing.

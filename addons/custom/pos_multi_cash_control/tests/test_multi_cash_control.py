@@ -1,3 +1,4 @@
+from odoo import Command
 from odoo.tests import tagged
 
 from odoo.addons.point_of_sale.tests.common import TestPoSCommon
@@ -21,8 +22,11 @@ class TestMultiCashControl(TestPoSCommon):
         cls.config.payment_method_ids = [(6, 0, (cls.cash_pm1 | cls.emergency | cls.bank_pm1).ids)]
         cls.product = cls.create_product("Beer", cls.categ_basic, 100.0)
 
-    def _sell(self, payment_method):
-        order = self.create_ui_order_data([(self.product, 1)], payments=[(payment_method, 100.0)])
+    def _sell(self, payment_method, amount=100.0):
+        self._sell_split([(payment_method, amount)])
+
+    def _sell_split(self, payments):
+        order = self.create_ui_order_data([(self.product, 1)], payments=payments)
         self.env["pos.order"].sync_from_ui([order])
 
     def _close(self, session, cash, emergency=None):
@@ -39,6 +43,37 @@ class TestMultiCashControl(TestPoSCommon):
     def _emergency_data(self, session):
         data = session.get_closing_control_data()
         return next(m for m in data["non_cash_payment_methods"] if m["id"] == self.emergency.id)
+
+    def _account_by_code(self, code, name, account_type):
+        Account = self.env["account.account"].with_company(self.company)
+        account = Account.search([
+            ("code", "=", code),
+            ("company_ids", "in", self.company.id),
+        ], limit=1)
+        return account or Account.create({
+            "name": name,
+            "code": code,
+            "account_type": account_type,
+            "company_ids": [Command.set(self.company.ids)],
+        })
+
+    def _emergency_replenish_method(self, journal_name, journal_code, target_code):
+        target = self._account_by_code(target_code, journal_name, "asset_cash")
+        journal = self.env["account.journal"].create({
+            "name": journal_name,
+            "code": journal_code,
+            "type": "cash",
+            "default_account_id": target.id,
+            "profit_account_id": self.company.default_cash_difference_income_account_id.id,
+            "loss_account_id": self.company.default_cash_difference_expense_account_id.id,
+        })
+        method = self.env["pos.payment.method"].create({
+            "name": "Emergency",
+            "journal_id": journal.id,
+            "receivable_account_id": self.pos_receivable_cash.id,
+        })
+        self.config.payment_method_ids |= method
+        return method, target
 
     def test_loss_and_carry_over(self):
         session = self.open_new_session(0)
@@ -104,6 +139,104 @@ class TestMultiCashControl(TestPoSCommon):
         row = rows[self.cash_pm1.id]
         self.assertEqual((row["money_counted"], row["money_difference"]), (100, 0))
         self.assertEqual([m["amount"] for m in row["cash_moves"]], [100])
+
+    def test_emergency_replenish_has_no_vat_and_uses_mapped_accounts(self):
+        restaurant, restaurant_account = self._emergency_replenish_method(
+            "Emergency Restaurant", "EMGR", "101002"
+        )
+        sigbin, sigbin_account = self._emergency_replenish_method(
+            "Emergency Sigbin Haus", "EMGS", "101004"
+        )
+        sale_tax = self.env["account.tax"].search([
+            ("company_id", "=", self.company.id),
+            ("type_tax_use", "=", "sale"),
+            ("amount", ">", 0),
+        ], limit=1)
+        self.assertTrue(sale_tax, "The test requires a sale tax to verify it is omitted.")
+        self.product.taxes_id = [Command.set(sale_tax.ids)]
+        amount = sale_tax.compute_all(
+            self.product.lst_price,
+            currency=self.config.currency_id,
+            quantity=1,
+            product=self.product,
+        )["total_included"]
+
+        session = self.open_new_session(0)
+        self._sell(restaurant, amount)
+        self._sell(sigbin, amount)
+        self.assertEqual(
+            session.get_closing_control_data()["orders_details"],
+            {"quantity": 0, "amount": 0},
+        )
+        self._close(session, 0)
+
+        for method, destination in (
+            (restaurant, restaurant_account),
+            (sigbin, sigbin_account),
+        ):
+            statement = self._lines(session, method.journal_id)
+            self.assertEqual(statement.mapped("payment_ref"), ["Emergency Replenish"])
+            self.assertEqual(len(statement), 1)
+            move_lines = statement.move_id.line_ids
+            self.assertEqual(sum(move_lines.filtered(
+                lambda line: line.account_id == destination
+            ).mapped("debit")), amount)
+            self.assertEqual(sum(move_lines.filtered(
+                lambda line: line.account_id.code == "251001"
+            ).mapped("credit")), amount)
+            self.assertEqual(statement.move_id.state, "posted")
+
+        closing_lines = session.move_id.line_ids | session.statement_line_ids.move_id.line_ids
+        self.assertFalse(closing_lines.filtered(lambda line: line.display_type == "tax"))
+        self.assertFalse(closing_lines.filtered(
+            lambda line: line.account_id.account_type == "income"
+        ))
+
+    def test_split_payment_only_non_emergency_share_is_sales(self):
+        emergency, target = self._emergency_replenish_method(
+            "Emergency Restaurant", "EMGR", "101002"
+        )
+        sale_tax = self.env["account.tax"].search([
+            ("company_id", "=", self.company.id),
+            ("type_tax_use", "=", "sale"),
+            ("amount", ">", 0),
+        ], limit=1)
+        self.assertTrue(sale_tax, "The test requires a sale tax to verify the split.")
+        self.product.taxes_id = [Command.set(sale_tax.ids)]
+        totals = sale_tax.compute_all(
+            self.product.lst_price,
+            currency=self.config.currency_id,
+            quantity=1,
+            product=self.product,
+        )
+        emergency_amount = self.config.currency_id.round(totals["total_included"] / 2)
+        cash_amount = totals["total_included"] - emergency_amount
+
+        session = self.open_new_session(0)
+        self._sell_split([
+            (emergency, emergency_amount),
+            (self.cash_pm1, cash_amount),
+        ])
+        self.assertEqual(
+            session.get_closing_control_data()["orders_details"],
+            {"quantity": 1, "amount": cash_amount},
+        )
+        self._close(session, cash_amount)
+
+        replenish_statement = self._lines(session, emergency.journal_id)
+        self.assertEqual(replenish_statement.mapped("amount"), [emergency_amount])
+        replenish_lines = replenish_statement.move_id.line_ids
+        self.assertEqual(sum(replenish_lines.filtered(
+            lambda line: line.account_id == target
+        ).mapped("debit")), emergency_amount)
+        self.assertEqual(sum(replenish_lines.filtered(
+            lambda line: line.account_id.code == "251001"
+        ).mapped("credit")), emergency_amount)
+
+        sales_lines = session.move_id.line_ids.filtered(lambda line: line.display_type == "product")
+        tax_lines = session.move_id.line_ids.filtered(lambda line: line.display_type == "tax")
+        self.assertAlmostEqual(sum(abs(line.balance) for line in sales_lines), totals["total_excluded"] / 2)
+        self.assertAlmostEqual(sum(abs(line.balance) for line in tax_lines), totals["taxes"][0]["amount"] / 2)
 
     def test_cashier_without_accounting_rights(self):
         cashier = self.env["res.users"].create({

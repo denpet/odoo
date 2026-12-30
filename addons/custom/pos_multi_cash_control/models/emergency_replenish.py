@@ -1,0 +1,6 @@
+EMERGENCY_REPLENISH_ACCOUNTS = {
+    "Emergency Restaurant": "101002",
+    "Emergency Sigbin Haus": "101004",
+}
+
+EMERGENCY_REPLENISH_CLEARING_ACCOUNT = "251001"
